@@ -27,12 +27,42 @@ export function isWebBluetoothSupported(): boolean {
   return typeof navigator !== 'undefined' && !!navigator.bluetooth;
 }
 
+// Brave exposes navigator.brave; it ships with Web Bluetooth switched off by default, so the
+// API object exists but every requestDevice() call is rejected.
+function isBraveBrowser(): boolean {
+  return typeof navigator !== 'undefined' && !!(navigator as any).brave;
+}
+
+// Turns the browser's raw (English) Web Bluetooth rejection into an actionable message in
+// Spanish for the operator. Unknown errors keep their original text.
+export function describeBluetoothError(err: unknown): string {
+  const name = (err as any)?.name as string | undefined;
+  const message = ((err as any)?.message as string | undefined) || '';
+
+  if (/globally disabled/i.test(message) || (name === 'SecurityError' && /disabled/i.test(message))) {
+    return isBraveBrowser()
+      ? 'Brave tiene el Bluetooth web desactivado. Actívalo en brave://flags/#brave-web-bluetooth-api (Enabled) y reinicia el navegador, o usa Chrome. Si tu impresora es Bluetooth clásico, usa la app instalada (APK).'
+      : 'El Bluetooth web está desactivado en este navegador. Usa Chrome o Edge, o la app instalada (APK).';
+  }
+  if (name === 'NotFoundError' || /user cancelled/i.test(message)) {
+    return 'No se seleccionó ninguna impresora Bluetooth. Si no aparece en la lista, probablemente solo soporta Bluetooth clásico: usa la app instalada (APK) o USB.';
+  }
+  if (name === 'NotAllowedError') {
+    return 'El navegador no tiene permiso para usar Bluetooth. Revisa los permisos del sitio y que el Bluetooth del dispositivo esté encendido.';
+  }
+  return message || 'No se pudo conectar la impresora Bluetooth.';
+}
+
 export async function requestBluetoothPrinter(): Promise<BluetoothDevice> {
   if (!navigator.bluetooth) throw new Error('Este navegador no soporta Bluetooth (Web Bluetooth). Usa Chrome o Edge.');
-  return navigator.bluetooth.requestDevice({
-    acceptAllDevices: true,
-    optionalServices: CANDIDATE_SERVICES,
-  });
+  try {
+    return await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: CANDIDATE_SERVICES,
+    });
+  } catch (err) {
+    throw new Error(describeBluetoothError(err));
+  }
 }
 
 async function findWritableCharacteristic(server: BluetoothRemoteGATTServer): Promise<BluetoothRemoteGATTCharacteristic> {
