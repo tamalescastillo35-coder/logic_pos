@@ -832,7 +832,14 @@ service cloud.firestore {
       match /settings/{settingId} {
         // Shared branding/config is needed by POS; only the owner may change it.
         allow read: if isSignedIn() && isMemberOfCompany(companyId);
-        allow write: if canWriteCompany(companyId) && isOwner(companyId);
+        // The ticket format (printConfig) is company-wide and is also managed by an admin
+        // (Encargado); every other settings document stays owner-only.
+        allow write: if canWriteCompany(companyId) && (
+          isOwner(companyId)
+          || (settingId == 'printConfig'
+              && isMemberOfCompany(companyId)
+              && getMemberRole(companyId) == 'admin')
+        );
       }
 
       // Stock movements — append-only audit log of restocks ("surtido") and inter-branch
