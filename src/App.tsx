@@ -80,7 +80,8 @@ import {
   safeLocalStorageSet,
 } from './lib/posSafety';
 import { createDocumentId } from './lib/ids';
-import { canManageInvoicingRole, canRefundSalesRole, getHistoryAccess, getInventoryExportBranches, hasAppPermission, isOwnerRole, type CompanyRole } from './lib/permissions';
+import PrintersView from './components/PrintersView';
+import { canConfigurePrinterFormatRole, canManageInvoicingRole, canRefundSalesRole, getHistoryAccess, getInventoryExportBranches, hasAppPermission, isOwnerRole, type CompanyRole } from './lib/permissions';
 import { FirestoreConnectionController } from './lib/firestoreConnection';
 
 const isNativePlatform = Capacitor.isNativePlatform();
@@ -449,7 +450,7 @@ export const getAvailableMonths = (allSales: Sale[]): string[] => {
 
 export default function App() {
   // Tabs: 'pos' | 'products' | 'customers' | 'history' | 'analytics' | 'branches' | 'suppliers' | 'settings' | 'invoicing'
-  const [activeTab, setActiveTab] = useState<'pos' | 'products' | 'customers' | 'history' | 'analytics' | 'branches' | 'suppliers' | 'settings' | 'invoicing'>('pos');
+  const [activeTab, setActiveTab] = useState<'pos' | 'products' | 'customers' | 'history' | 'analytics' | 'branches' | 'suppliers' | 'settings' | 'invoicing' | 'printers'>('pos');
   const [branding, setBranding] = useState<Branding>({});
   const [printConfig, setPrintConfig] = useState<PrintConfig>(DEFAULT_PRINT_CONFIG);
 
@@ -964,6 +965,8 @@ export default function App() {
     ? Object.keys(userCompanies).length === 0 || Object.values(userCompanies).some((company: { role: CompanyRole }) => isOwnerRole(company.role))
     : isOwner;
   const canViewSuppliers = canManageSuppliers || canRestock;
+  // Ticket format: owner and admin. Every member may connect the printer of this device.
+  const canConfigurePrinterFormat = canConfigurePrinterFormatRole(activeCompanyRole);
 
   useEffect(() => {
     const lacksSelectedModule =
@@ -3007,7 +3010,7 @@ export default function App() {
       // talk straight to the paired device over Bluetooth SPP with raw ESC/POS bytes.
       BluetoothPrinter.printEscPos({ address: bluetoothPrinter.address, data: uint8ToBase64(buildEscPosBytes()) }).catch(err => {
         console.error('Bluetooth print error:', err);
-        alert(`No se pudo imprimir en "${bluetoothPrinter.name}". Verifica que esté encendida y emparejada.`);
+        alert(`No se pudo imprimir en "${bluetoothPrinter.name}". Verifica que esté encendida y emparejada. ${err?.message || ''}`.trim());
       });
       return;
     }
@@ -3040,7 +3043,7 @@ export default function App() {
     if (webPrinterInfo) {
       // A Bluetooth printer was configured, but Web Bluetooth doesn't allow silently
       // reattaching after a page reload the way WebUSB does — needs one click to resume.
-      alert(`Reconecta tu impresora "${webPrinterInfo.name}" desde Ajustes > Impresora antes de imprimir.`);
+      alert(`Reconecta tu impresora "${webPrinterInfo.name}" desde el menú Impresoras antes de imprimir.`);
       return;
     }
 
@@ -5860,6 +5863,15 @@ export default function App() {
             </button>
           ))}
 
+          {/* Impresoras: cualquier miembro (conecta la impresora de su dispositivo); el formato solo owner/admin. */}
+          <button id="nav-printers"
+            onClick={() => { setActiveTab('printers'); setIsMobileMenuOpen(false); }}
+            className={activeTab === 'printers' ? navActiveClass : navInactiveClass}
+            style={activeTab === 'printers' ? navActiveStyle : {}}
+          >
+            <Printer className="w-5 h-5" /><span className="mt-1 md:mt-0">Impresoras</span>
+          </button>
+
           {isOwner && (
             <button id="nav-settings"
               onClick={() => { if (!isOwner) return; setActiveTab('settings'); setIsMobileMenuOpen(false); }}
@@ -8073,6 +8085,30 @@ export default function App() {
             </div>
           )}
 
+          {/* SCREEN: IMPRESORAS (dispositivo: todos; formato del ticket: owner/admin) */}
+          {activeTab === 'printers' && (
+            <PrintersView
+              canConfigureFormat={canConfigurePrinterFormat && !!user && !!activeCompanyId}
+              printConfig={printConfig}
+              onSavePrintConfig={async (newConfig: PrintConfig) => {
+                if (!activeCompanyId || !canConfigurePrinterFormat) return;
+                await setDoc(doc(db, 'companies', activeCompanyId, 'settings', 'printConfig'), newConfig, { merge: true });
+              }}
+              isNativePlatform={isNativePlatform}
+              bluetoothPrinter={bluetoothPrinter}
+              onScanBluetoothPrinters={handleScanBluetoothPrinters}
+              onSelectBluetoothPrinter={saveBluetoothPrinter}
+              onTestPrintBluetooth={handleTestPrintBluetooth}
+              webUsbSupported={isWebUsbSupported()}
+              webBluetoothSupported={isWebBluetoothSupported()}
+              webPrinterInfo={webPrinterInfo}
+              onConnectWebUsbPrinter={handleConnectWebUsbPrinter}
+              onConnectWebBluetoothPrinter={handleConnectWebBluetoothPrinter}
+              onForgetWebPrinter={handleForgetWebPrinter}
+              onTestPrintWeb={handleTestPrintWeb}
+            />
+          )}
+
           {/* SCREEN: EMPRESA Y EQUIPO (SETTINGS) */}
           {activeTab === 'settings' && isOwner && (
             (!user || !activeCompanyId) ? (
@@ -8203,23 +8239,6 @@ export default function App() {
                   );
                   await setDoc(doc(db, 'companies', activeCompanyId, 'settings', 'branding'), cleaned, { merge: true });
                 }}
-                printConfig={printConfig}
-                onSavePrintConfig={async (newConfig: PrintConfig) => {
-                  if (!activeCompanyId) return;
-                  await setDoc(doc(db, 'companies', activeCompanyId, 'settings', 'printConfig'), newConfig, { merge: true });
-                }}
-                isNativePlatform={isNativePlatform}
-                bluetoothPrinter={bluetoothPrinter}
-                onScanBluetoothPrinters={handleScanBluetoothPrinters}
-                onSelectBluetoothPrinter={saveBluetoothPrinter}
-                onTestPrintBluetooth={handleTestPrintBluetooth}
-                webUsbSupported={isWebUsbSupported()}
-                webBluetoothSupported={isWebBluetoothSupported()}
-                webPrinterInfo={webPrinterInfo}
-                onConnectWebUsbPrinter={handleConnectWebUsbPrinter}
-                onConnectWebBluetoothPrinter={handleConnectWebBluetoothPrinter}
-                onForgetWebPrinter={handleForgetWebPrinter}
-                onTestPrintWeb={handleTestPrintWeb}
                 isCredentialEmployee={isCredentialEmployee}
               />
             )

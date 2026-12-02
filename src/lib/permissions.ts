@@ -63,6 +63,14 @@ export function canRefundSalesRole(role: CompanyRole): boolean {
   return role === 'owner' || role === 'admin';
 }
 
+// The ticket format (settings/printConfig: paper width, logo, tax line, footer) is company-wide,
+// so only the owner and an admin (Encargado) change it. Connecting the printer of the device in
+// hand (Bluetooth/USB) is local to that device and is open to every member. Role capability, not a
+// grantable permission. Mirrors the printConfig rule in firestore.rules.
+export function canConfigurePrinterFormatRole(role: CompanyRole): boolean {
+  return role === 'owner' || role === 'admin';
+}
+
 export interface HistoryAccess {
   /** Reads the sales of its own branch. */
   canViewHistory: boolean;
