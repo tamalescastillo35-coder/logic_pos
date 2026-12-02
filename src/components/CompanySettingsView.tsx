@@ -19,7 +19,6 @@ import {
   Building,
   Share2,
   Palette,
-  Printer,
   ClipboardList,
   MapPin as MapPinIcon,
   Cloud,
@@ -68,18 +67,6 @@ interface Branding {
   tagline?: string;
 }
 
-interface PrintConfig {
-  paperWidth: '58mm' | '80mm' | 'A4';
-  showLogo: boolean;
-  showTaxLine: boolean;
-  footerText: string;
-}
-
-interface BluetoothPrinterDevice {
-  name: string;
-  address: string;
-}
-
 interface CompanySettingsViewProps {
   companyId: string;
   companyName: string;
@@ -99,20 +86,6 @@ interface CompanySettingsViewProps {
   onRestoreCompanyData?: (backupData: any, onProgress: (msg: string) => void) => Promise<void>;
   branding?: Branding;
   onSaveBranding?: (branding: Branding) => Promise<void>;
-  printConfig?: PrintConfig;
-  onSavePrintConfig?: (config: PrintConfig) => Promise<void>;
-  isNativePlatform?: boolean;
-  bluetoothPrinter?: BluetoothPrinterDevice | null;
-  onScanBluetoothPrinters?: () => Promise<BluetoothPrinterDevice[]>;
-  onSelectBluetoothPrinter?: (device: BluetoothPrinterDevice | null) => void;
-  onTestPrintBluetooth?: () => Promise<void>;
-  webUsbSupported?: boolean;
-  webBluetoothSupported?: boolean;
-  webPrinterInfo?: { mode: 'usb' | 'bluetooth'; name: string } | null;
-  onConnectWebUsbPrinter?: () => Promise<void>;
-  onConnectWebBluetoothPrinter?: () => Promise<void>;
-  onForgetWebPrinter?: () => void;
-  onTestPrintWeb?: () => Promise<void>;
   isCredentialEmployee?: boolean;
 }
 
@@ -135,23 +108,9 @@ export default function CompanySettingsView({
   onRestoreCompanyData,
   branding = {},
   onSaveBranding,
-  printConfig,
-  onSavePrintConfig,
-  isNativePlatform = false,
-  bluetoothPrinter = null,
-  onScanBluetoothPrinters,
-  onSelectBluetoothPrinter,
-  onTestPrintBluetooth,
-  webUsbSupported = false,
-  webBluetoothSupported = false,
-  webPrinterInfo = null,
-  onConnectWebUsbPrinter,
-  onConnectWebBluetoothPrinter,
-  onForgetWebPrinter,
-  onTestPrintWeb,
   isCredentialEmployee = false
 }: CompanySettingsViewProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'info' | 'team' | 'code' | 'branding' | 'print' | 'backup'>('team');
+  const [activeSubTab, setActiveSubTab] = useState<'info' | 'team' | 'code' | 'branding' | 'backup'>('team');
 
   // Real-time fetched members
   const [members, setMembers] = useState<Member[]>([]);
@@ -245,82 +204,6 @@ export default function CompanySettingsView({
   const [colorAutoExtracted, setColorAutoExtracted] = useState(false);
   const [isProcessingLogo, setIsProcessingLogo] = useState(false);
 
-  // Print config form state
-  const [printPaperWidth, setPrintPaperWidth] = useState<'58mm' | '80mm' | 'A4'>(printConfig?.paperWidth ?? '80mm');
-  const [printShowLogo, setPrintShowLogo] = useState(printConfig?.showLogo ?? true);
-  const [printShowTaxLine, setPrintShowTaxLine] = useState(printConfig?.showTaxLine ?? true);
-  const [printFooterText, setPrintFooterText] = useState(printConfig?.footerText ?? '¡Gracias por su compra!');
-  const [isSavingPrint, setIsSavingPrint] = useState(false);
-
-  // Bluetooth thermal printer pairing (58/80mm ESC/POS, e.g. MERION PT-B1)
-  const [btScanning, setBtScanning] = useState(false);
-  const [btDevices, setBtDevices] = useState<BluetoothPrinterDevice[]>([]);
-  const [btError, setBtError] = useState('');
-  const [btTesting, setBtTesting] = useState(false);
-
-  const handleScanBt = async () => {
-    if (!onScanBluetoothPrinters) return;
-    setBtScanning(true);
-    setBtError('');
-    try {
-      const devices = await onScanBluetoothPrinters();
-      setBtDevices(devices);
-      if (devices.length === 0) {
-        setBtError('No hay impresoras emparejadas. Empareja la impresora primero desde los ajustes de Bluetooth de Android.');
-      }
-    } catch (err: any) {
-      setBtError(err?.message || 'No se pudo buscar impresoras Bluetooth.');
-    } finally {
-      setBtScanning(false);
-    }
-  };
-
-  const handleTestBt = async () => {
-    if (!onTestPrintBluetooth) return;
-    setBtTesting(true);
-    setBtError('');
-    try {
-      await onTestPrintBluetooth();
-    } catch (err: any) {
-      setBtError(err?.message || 'No se pudo imprimir la prueba.');
-    } finally {
-      setBtTesting(false);
-    }
-  };
-
-  // Web printer (WebUSB / Web Bluetooth) connect flow — used when the POS runs in a plain
-  // browser tab instead of the installed APK.
-  const [webConnecting, setWebConnecting] = useState<'usb' | 'bluetooth' | null>(null);
-  const [webTesting, setWebTesting] = useState(false);
-  const [webError, setWebError] = useState('');
-
-  const handleConnectWeb = async (mode: 'usb' | 'bluetooth') => {
-    const connect = mode === 'usb' ? onConnectWebUsbPrinter : onConnectWebBluetoothPrinter;
-    if (!connect) return;
-    setWebConnecting(mode);
-    setWebError('');
-    try {
-      await connect();
-    } catch (err: any) {
-      setWebError(err?.message || 'No se pudo conectar la impresora.');
-    } finally {
-      setWebConnecting(null);
-    }
-  };
-
-  const handleTestWeb = async () => {
-    if (!onTestPrintWeb) return;
-    setWebTesting(true);
-    setWebError('');
-    try {
-      await onTestPrintWeb();
-    } catch (err: any) {
-      setWebError(err?.message || 'No se pudo imprimir la prueba.');
-    } finally {
-      setWebTesting(false);
-    }
-  };
-
   React.useEffect(() => {
     setBrandDisplayName(branding.displayName || '');
     setBrandLogoUrl(branding.logoUrl || '');
@@ -330,14 +213,6 @@ export default function CompanySettingsView({
     setBrandTagline(branding.tagline || '');
     setColorAutoExtracted(false);
   }, [branding]);
-
-  React.useEffect(() => {
-    if (!printConfig) return;
-    setPrintPaperWidth(printConfig.paperWidth ?? '80mm');
-    setPrintShowLogo(printConfig.showLogo ?? true);
-    setPrintShowTaxLine(printConfig.showTaxLine ?? true);
-    setPrintFooterText(printConfig.footerText ?? '¡Gracias por su compra!');
-  }, [printConfig]);
 
   const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
   const toHex = (r: number, g: number, b: number) =>
@@ -450,29 +325,6 @@ export default function CompanySettingsView({
       }
     } finally {
       setIsSavingBranding(false);
-    }
-  };
-
-  const handleSavePrintConfig = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isOwner) {
-      alert('Solo el Dueño puede actualizar la configuración de impresión.');
-      return;
-    }
-    if (!onSavePrintConfig) return;
-    setIsSavingPrint(true);
-    try {
-      await onSavePrintConfig({
-        paperWidth: printPaperWidth,
-        showLogo: printShowLogo,
-        showTaxLine: printShowTaxLine,
-        footerText: printFooterText.trim() || '¡Gracias por su compra!',
-      });
-      alert('Configuración de impresión guardada.');
-    } catch (err: any) {
-      alert('Error al guardar: ' + (err?.message || err));
-    } finally {
-      setIsSavingPrint(false);
     }
   };
 
@@ -1215,20 +1067,6 @@ export default function CompanySettingsView({
             </button>
           )}
 
-          {currentUserRole === 'owner' && (
-            <button
-              onClick={() => setActiveSubTab('print')}
-              className={`shrink-0 px-3 py-2.5 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                activeSubTab === 'print'
-                  ? 'bg-white text-slate-800 shadow-sm border border-slate-200'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Printer className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-              Impresora
-            </button>
-          )}
-
           <button
             onClick={() => setActiveSubTab('backup')}
             className={`shrink-0 px-3 py-2.5 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
@@ -1805,230 +1643,6 @@ export default function CompanySettingsView({
                 className="w-full py-2.5 bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-xs rounded-xl shadow cursor-pointer transition disabled:opacity-50"
               >
                 {isSavingBranding ? 'Guardando...' : 'Guardar Apariencia'}
-              </button>
-            </form>
-          )}
-
-          {activeSubTab === 'print' && (
-            <form onSubmit={handleSavePrintConfig} className="space-y-5 text-left">
-              <div>
-                <h4 className="font-extrabold text-sm text-slate-800 flex items-center gap-2">
-                  <Printer className="w-4 h-4 text-sky-500" />
-                  Configuración de Impresora
-                </h4>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Ajusta el formato del ticket según tu impresora. Compatible con impresoras térmicas (58mm / 80mm) e impresoras de escritorio (Carta / A4).
-                </p>
-              </div>
-
-              {/* Paper width selector */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-slate-600 block">Ancho de papel</label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['58mm', '80mm', 'A4'] as const).map(w => (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => setPrintPaperWidth(w)}
-                      className={`py-3 rounded-xl border text-xs font-bold transition cursor-pointer flex flex-col items-center gap-1 ${
-                        printPaperWidth === w
-                          ? 'bg-sky-50 border-sky-400 text-sky-700'
-                          : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
-                      }`}
-                    >
-                      <Printer className={`w-4 h-4 ${printPaperWidth === w ? 'text-sky-500' : 'text-slate-400'}`} />
-                      {w}
-                      <span className="text-[9px] font-medium text-slate-400">
-                        {w === '58mm' ? 'Térmica chica' : w === '80mm' ? 'Térmica estándar' : 'Hoja carta'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10px] text-slate-400">
-                  Funciona con cualquier impresora que el sistema operativo tenga instalada — Epson, Star, BIXOLON, MERION, HP, Brother, etc.
-                </p>
-              </div>
-
-              {/* Bluetooth thermal printer (58/80mm ESC/POS, e.g. MERION PT-B1) */}
-              {isNativePlatform && (
-                <div className="space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <label className="text-[11px] font-bold text-slate-600 block">Impresora térmica Bluetooth</label>
-                  <p className="text-[10px] text-slate-400">
-                    Para impresoras térmicas ESC/POS (MERION, Goojprt, Xprinter, etc.) que no aparecen en el diálogo normal de impresión. Primero empareja la impresora desde los ajustes de Bluetooth de Android, luego búscala aquí.
-                  </p>
-
-                  {bluetoothPrinter ? (
-                    <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
-                      <div>
-                        <p className="text-xs font-bold text-emerald-800">{bluetoothPrinter.name || 'Impresora'}</p>
-                        <p className="text-[10px] text-emerald-600">{bluetoothPrinter.address}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handleTestBt}
-                          disabled={btTesting}
-                          className="px-2.5 py-1.5 text-[10px] font-bold text-sky-700 bg-sky-100 hover:bg-sky-200 rounded-lg cursor-pointer transition disabled:opacity-50"
-                        >
-                          {btTesting ? 'Imprimiendo...' : 'Prueba'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onSelectBluetoothPrinter?.(null)}
-                          className="px-2.5 py-1.5 text-[10px] font-bold text-red-700 bg-red-100 hover:bg-red-200 rounded-lg cursor-pointer transition"
-                        >
-                          Quitar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={handleScanBt}
-                        disabled={btScanning}
-                        className="w-full py-2 text-xs font-bold text-sky-700 bg-sky-100 hover:bg-sky-200 rounded-lg cursor-pointer transition disabled:opacity-50"
-                      >
-                        {btScanning ? 'Buscando...' : 'Buscar impresoras emparejadas'}
-                      </button>
-                      {btDevices.length > 0 && (
-                        <div className="space-y-1.5 mt-2">
-                          {btDevices.map(d => (
-                            <button
-                              key={d.address}
-                              type="button"
-                              onClick={() => onSelectBluetoothPrinter?.(d)}
-                              className="w-full flex items-center justify-between p-2.5 bg-white border border-slate-200 hover:border-sky-400 rounded-lg text-left cursor-pointer transition"
-                            >
-                              <span className="text-xs font-bold text-slate-700">{d.name || 'Dispositivo sin nombre'}</span>
-                              <span className="text-[10px] text-slate-400">{d.address}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  )}
-
-                  {btError && <p className="text-[10px] text-red-500">{btError}</p>}
-                </div>
-              )}
-
-              {/* Web printer (WebUSB / Web Bluetooth) — only relevant outside the APK, in a
-                  plain browser tab, and only where the browser actually implements these APIs
-                  (Chrome/Edge; not Safari/Firefox). */}
-              {!isNativePlatform && (webUsbSupported || webBluetoothSupported) && (
-                <div className="space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <label className="text-[11px] font-bold text-slate-600 block">Impresora térmica (navegador)</label>
-                  <p className="text-[10px] text-slate-400">
-                    Para imprimir directo desde esta página web, sin instalar la app. Por USB funciona con cualquier impresora térmica conectada por cable. Por Bluetooth es experimental: solo funciona si el modelo de impresora también soporta Bluetooth de baja energía (BLE) — pruébalo con "Prueba" para confirmar.
-                  </p>
-
-                  {webPrinterInfo ? (
-                    <div className="flex items-center justify-between p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg">
-                      <div>
-                        <p className="text-xs font-bold text-emerald-800">{webPrinterInfo.name}</p>
-                        <p className="text-[10px] text-emerald-600">{webPrinterInfo.mode === 'usb' ? 'Conectada por USB' : 'Conectada por Bluetooth (BLE)'}</p>
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={handleTestWeb}
-                          disabled={webTesting}
-                          className="px-2.5 py-1.5 text-[10px] font-bold text-sky-700 bg-sky-100 hover:bg-sky-200 rounded-lg cursor-pointer transition disabled:opacity-50"
-                        >
-                          {webTesting ? 'Imprimiendo...' : 'Prueba'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onForgetWebPrinter?.()}
-                          className="px-2.5 py-1.5 text-[10px] font-bold text-red-700 bg-red-100 hover:bg-red-200 rounded-lg cursor-pointer transition"
-                        >
-                          Quitar
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex gap-2">
-                      {webUsbSupported && (
-                        <button
-                          type="button"
-                          onClick={() => handleConnectWeb('usb')}
-                          disabled={webConnecting !== null}
-                          className="flex-1 py-2 text-xs font-bold text-sky-700 bg-sky-100 hover:bg-sky-200 rounded-lg cursor-pointer transition disabled:opacity-50"
-                        >
-                          {webConnecting === 'usb' ? 'Conectando...' : 'Conectar por USB'}
-                        </button>
-                      )}
-                      {webBluetoothSupported && (
-                        <button
-                          type="button"
-                          onClick={() => handleConnectWeb('bluetooth')}
-                          disabled={webConnecting !== null}
-                          className="flex-1 py-2 text-xs font-bold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 rounded-lg cursor-pointer transition disabled:opacity-50"
-                        >
-                          {webConnecting === 'bluetooth' ? 'Conectando...' : 'Conectar por Bluetooth'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {webError && <p className="text-[10px] text-red-500">{webError}</p>}
-                </div>
-              )}
-
-              {/* Toggles */}
-              <div className="space-y-3">
-                <label className="text-[11px] font-bold text-slate-600 block">Opciones del ticket</label>
-
-                <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <div>
-                    <p className="text-xs font-bold text-slate-700">Mostrar logo en ticket</p>
-                    <p className="text-[10px] text-slate-400">Imprime el logo del comercio en escala de grises</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPrintShowLogo(v => !v)}
-                    className={`relative w-10 h-5 rounded-full transition cursor-pointer ${printShowLogo ? 'bg-sky-500' : 'bg-slate-300'}`}
-                  >
-                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${printShowLogo ? 'translate-x-5' : 'translate-x-0'}`} />
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200">
-                  <div>
-                    <p className="text-xs font-bold text-slate-700">Mostrar línea de impuestos</p>
-                    <p className="text-[10px] text-slate-400">Incluye el desglose de IVA en el ticket</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPrintShowTaxLine(v => !v)}
-                    className={`relative w-10 h-5 rounded-full transition cursor-pointer ${printShowTaxLine ? 'bg-sky-500' : 'bg-slate-300'}`}
-                  >
-                    <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${printShowTaxLine ? 'translate-x-5' : 'translate-x-0'}`} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Footer text */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-slate-600 block">Mensaje de pie de ticket</label>
-                <input
-                  type="text"
-                  value={printFooterText}
-                  onChange={e => setPrintFooterText(e.target.value)}
-                  placeholder="¡Gracias por su compra!"
-                  maxLength={80}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-xs font-medium outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-300 transition"
-                />
-                <p className="text-[10px] text-slate-400">Aparece al final del ticket impreso. Máx. 80 caracteres.</p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSavingPrint}
-                className="w-full py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs rounded-xl shadow cursor-pointer transition disabled:opacity-50"
-              >
-                {isSavingPrint ? 'Guardando...' : 'Guardar Configuración de Impresora'}
               </button>
             </form>
           )}
