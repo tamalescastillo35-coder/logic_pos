@@ -82,13 +82,59 @@ class EscPosBuilder {
   }
 }
 
-function row(left: string, right: string, width: number): string {
-  let l = left;
-  if (l.length + right.length + 1 > width) {
-    l = l.slice(0, Math.max(0, width - right.length - 1));
+const WRAP_INDENT = '   ';
+
+// Takes at most `limit` characters from the start of `text`, preferring to break at a space.
+function takeChunk(text: string, limit: number): [string, string] {
+  if (text.length <= limit) return [text, ''];
+  const cut = text.lastIndexOf(' ', limit);
+  const at = cut > 0 ? cut : limit;
+  return [text.slice(0, at), text.slice(at).trimStart()];
+}
+
+// Word-wraps centred free text (footer, legal note) so a narrow 58mm printer does not break
+// words wherever its own auto-wrap happens to land.
+function wrapText(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let rest = text.trim();
+  while (rest) {
+    const [head, tail] = takeChunk(rest, width);
+    lines.push(head);
+    rest = tail;
   }
-  const gap = Math.max(1, width - l.length - right.length);
-  return l + ' '.repeat(gap) + right;
+  return lines;
+}
+
+// One ticket row: `left` on the left, `right` flush to the right edge. A `left` that does not fit
+// next to `right` is wrapped onto indented continuation lines instead of being cut off (58mm
+// paper is only 32 columns, so product names used to lose their tail). Returns the lines joined
+// with '\n', which EscPosBuilder.text() turns into line feeds, so callers keep using line(row(...)).
+function row(left: string, right: string, width: number): string {
+  const room = width - right.length - 1;
+  if (left.length <= room) {
+    return left + ' '.repeat(Math.max(1, width - left.length - right.length)) + right;
+  }
+  if (room < 4) {
+    // The amount alone takes (almost) the whole line: put it right-aligned on its own line.
+    const lines: string[] = [];
+    let rest = left;
+    while (rest) {
+      const [head, tail] = takeChunk(rest, width);
+      lines.push(head);
+      rest = tail;
+    }
+    lines.push(' '.repeat(Math.max(0, width - right.length)) + right);
+    return lines.join('\n');
+  }
+  const [first, firstRest] = takeChunk(left, room);
+  const lines = [first + ' '.repeat(Math.max(1, width - first.length - right.length)) + right];
+  let rest = firstRest;
+  while (rest) {
+    const [head, tail] = takeChunk(rest, width - WRAP_INDENT.length);
+    lines.push(WRAP_INDENT + head);
+    rest = tail;
+  }
+  return lines.join('\n');
 }
 
 const sep = (width: number) => '-'.repeat(width);
@@ -129,8 +175,10 @@ export function buildReceiptEscPos(p: EscPosReceiptParams): Uint8Array {
 
   b.feed(1);
   b.align('center');
-  b.bold(true).line(p.footerText).bold(false);
-  b.line('Comprobante simplificado sin validez fiscal');
+  b.bold(true);
+  for (const l of wrapText(p.footerText, w)) b.line(l);
+  b.bold(false);
+  for (const l of wrapText('Comprobante simplificado sin validez fiscal', w)) b.line(l);
   b.feed(3);
   b.cut();
 
